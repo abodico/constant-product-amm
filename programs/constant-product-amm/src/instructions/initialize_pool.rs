@@ -65,7 +65,7 @@ pub struct InitializePool<'info> {
         seeds = [
             VAULT_SEED,
             pool.key().as_ref(),
-            mint_a.key().as_ref(),
+            mint_b.key().as_ref(),
         ],
         bump,
         token::mint = mint_b,

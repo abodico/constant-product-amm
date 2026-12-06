@@ -8,12 +8,21 @@ use anchor_lang::{
 };
 use constant_product_amm::ID;
 
+use constant_product_amm::constants::*;
 use solana_message::Message;
 use solana_program_pack::Pack;
 use solana_system_interface::instruction::create_account;
 use solana_transaction::Transaction;
 
 use spl_token_interface::{instruction::initialize_mint2, state::Mint, ID as TOKEN_PROGRAM_ID};
+
+struct PoolPdas {
+    pool: Pubkey,
+    pool_authority: Pubkey,
+    vault_a: Pubkey,
+    vault_b: Pubkey,
+    lp_mint: Pubkey,
+}
 
 fn setup() -> (LiteSVM, Keypair) {
     let mut svm = LiteSVM::new();
@@ -73,6 +82,29 @@ fn create_token_pair(svm: &mut LiteSVM, payer: &Keypair) -> (Pubkey, Pubkey) {
     }
 }
 
+fn derive_pool_pdas(mint_a: &Pubkey, mint_b: &Pubkey) -> PoolPdas {
+    let (pool, _) =
+        Pubkey::find_program_address(&[POOL_SEED, mint_a.as_ref(), mint_b.as_ref()], &ID);
+
+    let (pool_authority, _) = Pubkey::find_program_address(&[AUTHORITY_SEED, pool.as_ref()], &ID);
+
+    let (vault_a, _) =
+        Pubkey::find_program_address(&[VAULT_SEED, pool.as_ref(), mint_a.as_ref()], &ID);
+
+    let (vault_b, _) =
+        Pubkey::find_program_address(&[VAULT_SEED, pool.as_ref(), mint_b.as_ref()], &ID);
+
+    let (lp_mint, _) = Pubkey::find_program_address(&[LP_MINT_SEED, pool.as_ref()], &ID);
+
+    PoolPdas {
+        pool,
+        pool_authority,
+        vault_a,
+        vault_b,
+        lp_mint,
+    }
+}
+
 #[test]
 fn test_setup() {
     let (svm, creator) = setup();
@@ -115,4 +147,25 @@ fn test_create_token_pair() {
 
     assert_ne!(mint_a, mint_b);
     assert!(mint_a < mint_b);
+}
+
+#[test]
+fn test_derive_pool_pdas() {
+    let (mut svm, creator) = setup();
+
+    let (mint_a, mint_b) = create_token_pair(&mut svm, &creator);
+
+    let pdas = derive_pool_pdas(&mint_a, &mint_b);
+
+    assert_ne!(pdas.vault_a, pdas.vault_b);
+
+    let same_pdas = derive_pool_pdas(&mint_a, &mint_b);
+
+    assert_eq!(pdas.pool, same_pdas.pool);
+    assert_eq!(pdas.pool_authority, same_pdas.pool_authority);
+    assert_eq!(pdas.vault_a, same_pdas.vault_a);
+    assert_eq!(pdas.vault_b, same_pdas.vault_b);
+    assert_eq!(pdas.lp_mint, same_pdas.lp_mint);
+
+    assert!(svm.get_account(&pdas.pool).is_none());
 }
