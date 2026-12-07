@@ -3,7 +3,12 @@ import { Program } from "@anchor-lang/core"
 import { expect } from "chai"
 
 import { ConstantProductAmm } from "../target/types/constant_product_amm"
-import { createMint, getMint, TOKEN_PROGRAM_ID } from "@solana/spl-token"
+import {
+    createMint,
+    getMint,
+    getAccount,
+    TOKEN_PROGRAM_ID,
+} from "@solana/spl-token"
 import { PublicKey, SystemProgram } from "@solana/web3.js"
 import { connect } from "http2"
 
@@ -165,6 +170,10 @@ describe("Constant Product AMM", () => {
             })
             .rpc()
 
+        const vaultA = await getAccount(connection, pdas.vaultA)
+
+        const vaultB = await getAccount(connection, pdas.vaultB)
+
         const poolAccount = await connection.getAccountInfo(pdas.pool)
 
         expect(signature).to.be.a("string")
@@ -186,5 +195,37 @@ describe("Constant Product AMM", () => {
         expect(poolState.bump).to.equal(pdas.poolBump)
 
         expect(poolState.authorityBump).to.equal(pdas.authorityBump)
+
+        expect(vaultA.mint.equals(mintA)).to.be.true
+
+        expect(vaultA.owner.equals(pdas.poolAuthority)).to.be.true
+
+        expect(vaultA.amount).to.equal(0n)
+
+        expect(vaultA.isInitialized).to.be.true
+
+        expect(vaultA.isFrozen).to.be.false
+
+        expect(vaultB.mint.equals(mintB)).to.be.true
+
+        expect(vaultB.owner.equals(pdas.poolAuthority)).to.be.true
+
+        expect(vaultB.amount).to.equal(0n)
+
+        expect(vaultB.isInitialized).to.be.true
+
+        expect(vaultB.isFrozen).to.be.false
+
+        const lpMint = await getMint(connection, pdas.lpMint)
+
+        expect(lpMint.decimals).to.equal(9)
+
+        expect(lpMint.supply).to.equal(0n)
+
+        expect(lpMint.mintAuthority?.equals(pdas.poolAuthority)).to.be.true
+
+        expect(lpMint.freezeAuthority).to.be.null
+
+        expect(lpMint.isInitialized).to.be.true
     })
 })
