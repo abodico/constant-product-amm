@@ -1,5 +1,5 @@
 import * as anchor from "@anchor-lang/core"
-import { Program } from "@anchor-lang/core"
+import { AnchorError, Program } from "@anchor-lang/core"
 import { expect } from "chai"
 
 import { ConstantProductAmm } from "../target/types/constant_product_amm"
@@ -9,7 +9,12 @@ import {
     getAccount,
     TOKEN_PROGRAM_ID,
 } from "@solana/spl-token"
-import { PublicKey, SystemProgram } from "@solana/web3.js"
+import {
+    PublicKey,
+    SystemProgram,
+    SendTransactionError,
+    Keypair,
+} from "@solana/web3.js"
 import { connect } from "http2"
 
 const POOL_SEED = Buffer.from("pool")
@@ -227,5 +232,216 @@ describe("Constant Product AMM", () => {
         expect(lpMint.freezeAuthority).to.be.null
 
         expect(lpMint.isInitialized).to.be.true
+    })
+
+    it("should reject identical token mints", async () => {
+        // Arrange
+        const mint = await createTestMint(6)
+
+        const pdas = derivePoolPdas(mint, mint)
+        expect(pdas.vaultA.equals(pdas.vaultB)).to.be.true
+
+        let failed = false
+
+        // Act
+        try {
+            await program.methods
+                .initializePool()
+                .accountsStrict({
+                    creator,
+                    mintA: mint,
+                    mintB: mint,
+                    lpMint: pdas.lpMint,
+                    pool: pdas.pool,
+                    poolAuthority: pdas.poolAuthority,
+                    vaultA: pdas.vaultA,
+                    vaultB: pdas.vaultB,
+                    systemProgram: SystemProgram.programId,
+                    tokenProgram: TOKEN_PROGRAM_ID,
+                })
+                .rpc()
+        } catch (error: unknown) {
+            failed = true
+
+            if (error instanceof AnchorError) {
+                expect(error.error.errorCode.code).to.equal("IdenticalMints")
+            } else if (error instanceof SendTransactionError) {
+                const logs = error.logs ?? (await error.getLogs(connection))
+
+                expect(logs).to.include(
+                    `Program ${SystemProgram.programId.toBase58()} failed: invalid instruction data`,
+                )
+            } else {
+                throw error
+            }
+        }
+
+        // Assert
+        expect(failed).to.equal(true)
+        const poolAccount = await connection.getAccountInfo(pdas.pool)
+
+        const accounts = await connection.getMultipleAccountsInfo([
+            pdas.pool,
+            pdas.vaultA,
+            pdas.vaultB,
+            pdas.lpMint,
+        ])
+
+        for (const account of accounts) {
+            expect(account).to.be.null
+        }
+    })
+
+    it("should reject invalid mint ordering", async () => {
+        const { mintA, mintB } = await createTokenPair()
+
+        const pdas = derivePoolPdas(mintB, mintA)
+
+        let failed = false
+        try {
+            await program.methods
+                .initializePool()
+                .accountsStrict({
+                    creator,
+                    lpMint: pdas.lpMint,
+                    mintA: mintB,
+                    mintB: mintA,
+                    pool: pdas.pool,
+                    poolAuthority: pdas.poolAuthority,
+                    systemProgram: SystemProgram.programId,
+                    tokenProgram: TOKEN_PROGRAM_ID,
+                    vaultA: pdas.vaultA,
+                    vaultB: pdas.vaultB,
+                })
+                .rpc()
+        } catch (error: unknown) {
+            failed = true
+
+            if (error instanceof AnchorError) {
+                expect(error.error.errorCode.code).to.equal("InvalidMintOrder")
+            } else {
+                throw error
+            }
+        }
+
+        expect(failed).to.be.true
+
+        const accounts = await connection.getMultipleAccountsInfo([
+            pdas.pool,
+            pdas.vaultA,
+            pdas.vaultB,
+            pdas.lpMint,
+        ])
+
+        for (const account of accounts) {
+            expect(account).to.be.null
+        }
+    })
+
+    it("should reject duplicate pool initialization", async () => {
+        const { mintA, mintB } = await createTokenPair()
+
+        const pdas = derivePoolPdas(mintA, mintB)
+
+        const accounts = {
+            creator,
+            mintA,
+            mintB,
+            pool: pdas.pool,
+            poolAuthority: pdas.poolAuthority,
+            vaultA: pdas.vaultA,
+            vaultB: pdas.vaultB,
+            lpMint: pdas.lpMint,
+            systemProgram: SystemProgram.programId,
+            tokenProgram: TOKEN_PROGRAM_ID,
+        }
+
+        await program.methods.initializePool().accountsStrict(accounts).rpc()
+
+        const poolBefore = await program.account.pool.fetch(pdas.pool)
+
+        let failed = false
+
+        try {
+            await program.methods
+                .initializePool()
+                .accountsStrict(accounts)
+                .rpc()
+        } catch (error: unknown) {
+            if (error instanceof SendTransactionError) {
+                const logs = error.logs ?? (await error.getLogs(connection))
+
+                expect(logs).to.include(
+                    `Program ${SystemProgram.programId.toBase58()} failed: invalid instruction data`,
+                )
+
+                failed = true
+            } else {
+                throw error
+            }
+        }
+
+        expect(failed).to.be.true
+
+        const poolAfter = await program.account.pool.fetch(pdas.pool)
+
+        expect(poolAfter).to.deep.equal(poolBefore)
+    })
+
+    it("should reject invalid vault PDA", async () => {
+        // Arrange
+        const { mintA, mintB } = await createTokenPair()
+
+        const pdas = derivePoolPdas(mintA, mintB)
+
+        const invalidVaultA = Keypair.generate().publicKey
+
+        expect(invalidVaultA.equals(pdas.vaultA)).to.be.false
+
+        let failed = false
+
+        // Act
+        try {
+            await program.methods
+                .initializePool()
+                .accountsStrict({
+                    creator,
+                    mintA,
+                    mintB,
+                    pool: pdas.pool,
+                    poolAuthority: pdas.poolAuthority,
+                    vaultA: invalidVaultA,
+                    vaultB: pdas.vaultB,
+                    lpMint: pdas.lpMint,
+                    systemProgram: SystemProgram.programId,
+                    tokenProgram: TOKEN_PROGRAM_ID,
+                })
+                .rpc()
+        } catch (error: unknown) {
+            if (error instanceof AnchorError) {
+                expect(error.error.errorCode.code).to.equal("ConstraintSeeds")
+
+                expect(error.error.origin).to.equal("vault_a")
+
+                failed = true
+            } else {
+                throw error
+            }
+        }
+
+        // Assert
+        expect(failed).to.be.true
+
+        const accounts = await connection.getMultipleAccountsInfo([
+            pdas.pool,
+            pdas.vaultA,
+            pdas.vaultB,
+            pdas.lpMint,
+            invalidVaultA,
+        ])
+
+        for (const account of accounts) {
+            expect(account).to.be.null
+        }
     })
 })
