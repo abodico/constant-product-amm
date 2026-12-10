@@ -19,4 +19,7 @@ pub enum AmmError {
 
     #[msg("Insufficient liquidity minted")]
     InsufficientLiquidityMinted,
+
+    #[msg("Slippage tolerance exceeded")]
+    SlippageExceeded,
 }

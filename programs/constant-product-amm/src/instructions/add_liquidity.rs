@@ -1,7 +1,11 @@
 use crate::constants::*;
+use crate::error::AmmError;
+use crate::math::liquidity::{
+    calculate_initial_liquidity, calculate_subsequent_liquidity, LiquidityAmounts,
+};
 use crate::state::Pool;
 use anchor_lang::prelude::*;
-use anchor_spl::token::{Mint, Token, TokenAccount};
+use anchor_spl::token::{self, Mint, MintTo, Token, TokenAccount, TransferChecked};
 
 #[derive(Accounts)]
 pub struct AddLiquidity<'info> {
@@ -14,7 +18,7 @@ pub struct AddLiquidity<'info> {
             pool.mint_a.as_ref(),
             pool.mint_b.as_ref()
         ],
-        bump
+        bump = pool.bump
     )]
     pub pool: Account<'info, Pool>,
 
@@ -23,7 +27,7 @@ pub struct AddLiquidity<'info> {
         seeds = [
             AUTHORITY_SEED,
             pool.key().as_ref()
-        ]
+        ],
         bump = pool.authority_bump
     )]
     pub pool_authority: UncheckedAccount<'info>,
@@ -64,7 +68,7 @@ pub struct AddLiquidity<'info> {
         ],
         bump,
         address = pool.lp_mint,
-        token::authority = pool_authority
+        mint::authority = pool_authority
     )]
     pub lp_mint: Account<'info, Mint>,
 
@@ -90,7 +94,7 @@ pub struct AddLiquidity<'info> {
         token::mint = lp_mint,
         token::authority = user,
     )]
-    pub user_lp_Account: Account<'info, TokenAccount>,
+    pub user_lp_account: Account<'info, TokenAccount>,
 
     pub token_program: Program<'info, Token>,
 
@@ -107,5 +111,105 @@ pub fn handler(
     amount_b_max: u64,
     min_lp_amount: u64,
 ) -> Result<()> {
+    let reserve_a = ctx.accounts.vault_a.amount;
+    let reserve_b = ctx.accounts.vault_b.amount;
+    let lp_supply = ctx.accounts.lp_mint.supply;
+
+    let liquidity = if lp_supply == 0 {
+        require!(reserve_a == 0 && reserve_b == 0, AmmError::InvalidPoolState);
+
+        let lp_amount = calculate_initial_liquidity(amount_a_max, amount_b_max)?;
+
+        LiquidityAmounts {
+            amount_a: amount_a_max,
+            amount_b: amount_b_max,
+            lp_amount,
+        }
+    } else {
+        calculate_subsequent_liquidity(amount_a_max, amount_b_max, reserve_a, reserve_b, lp_supply)?
+    };
+
+    require!(
+        liquidity.lp_amount >= min_lp_amount,
+        AmmError::SlippageExceeded
+    );
+
+    lp_supply
+        .checked_add(liquidity.lp_amount)
+        .ok_or(AmmError::MathOverflow)?;
+
+    reserve_a
+        .checked_add(liquidity.amount_a)
+        .ok_or(AmmError::MathOverflow)?;
+
+    reserve_b
+        .checked_add(liquidity.amount_b)
+        .ok_or(AmmError::MathOverflow)?;
+
+    let transfer_a_accounts = TransferChecked {
+        from: ctx.accounts.user_token_a.to_account_info(),
+        mint: ctx.accounts.mint_a.to_account_info(),
+        to: ctx.accounts.vault_a.to_account_info(),
+        authority: ctx.accounts.user.to_account_info(),
+    };
+
+    let transfer_a_context = CpiContext::new(ctx.accounts.token_program.key(), transfer_a_accounts);
+
+    token::transfer_checked(
+        transfer_a_context,
+        liquidity.amount_a,
+        ctx.accounts.mint_a.decimals,
+    )?;
+
+    let transfer_a_accounts = TransferChecked {
+        from: ctx.accounts.user_token_a.to_account_info(),
+        to: ctx.accounts.vault_a.to_account_info(),
+        mint: ctx.accounts.mint_a.to_account_info(),
+        authority: ctx.accounts.user.to_account_info(),
+    };
+
+    let transfer_a_context = CpiContext::new(ctx.accounts.token_program.key(), transfer_a_accounts);
+
+    token::transfer_checked(
+        transfer_a_context,
+        liquidity.amount_a,
+        ctx.accounts.mint_a.decimals,
+    )?;
+
+    let transfer_b_accounts = TransferChecked {
+        from: ctx.accounts.user_token_b.to_account_info(),
+        mint: ctx.accounts.mint_b.to_account_info(),
+        to: ctx.accounts.vault_b.to_account_info(),
+        authority: ctx.accounts.user.to_account_info(),
+    };
+
+    let transfer_b_context = CpiContext::new(ctx.accounts.token_program.key(), transfer_b_accounts);
+
+    token::transfer_checked(
+        transfer_b_context,
+        liquidity.amount_b,
+        ctx.accounts.mint_b.decimals,
+    )?;
+
+    let pool_key = ctx.accounts.pool.key();
+
+    let authority_bump = [ctx.accounts.pool.authority_bump];
+
+    let signer_seeds: &[&[&[u8]]] = &[&[AUTHORITY_SEED, pool_key.as_ref(), &authority_bump]];
+
+    let mint_accounts = MintTo {
+        mint: ctx.accounts.lp_mint.to_account_info(),
+        to: ctx.accounts.user_lp_account.to_account_info(),
+        authority: ctx.accounts.pool_authority.to_account_info(),
+    };
+
+    let mint_context = CpiContext::new_with_signer(
+        ctx.accounts.token_program.key(),
+        mint_accounts,
+        signer_seeds,
+    );
+
+    token::mint_to(mint_context, liquidity.lp_amount);
+
     Ok(())
 }
