@@ -20,7 +20,7 @@ pub struct AddLiquidity<'info> {
         ],
         bump = pool.bump
     )]
-    pub pool: Account<'info, Pool>,
+    pub pool: Box<Account<'info, Pool>>,
 
     /// CHECK: PDA validated by seeds and bump.
     #[account(
@@ -44,7 +44,7 @@ pub struct AddLiquidity<'info> {
         token::mint = mint_a,
         token::authority = pool_authority
     )]
-    pub vault_a: Account<'info, TokenAccount>,
+    pub vault_a: Box<Account<'info, TokenAccount>>,
 
     #[account(
         mut,
@@ -58,7 +58,7 @@ pub struct AddLiquidity<'info> {
         token::mint = mint_b,
         token::authority = pool_authority
     )]
-    pub vault_b: Account<'info, TokenAccount>,
+    pub vault_b: Box<Account<'info, TokenAccount>>,
 
     #[account(
         mut,
@@ -70,7 +70,7 @@ pub struct AddLiquidity<'info> {
         address = pool.lp_mint,
         mint::authority = pool_authority
     )]
-    pub lp_mint: Account<'info, Mint>,
+    pub lp_mint: Box<Account<'info, Mint>>,
 
     // we didn't use `seeds` constraint because we don't impose to use a token account with a specific address,
     //  but any token account that has: 1. the right kind of token, 2. and the user is the account's authority
@@ -79,14 +79,14 @@ pub struct AddLiquidity<'info> {
         token::mint = mint_a,
         token::authority = user
     )]
-    pub user_token_a: Account<'info, TokenAccount>,
+    pub user_token_a: Box<Account<'info, TokenAccount>>,
 
     #[account(
         mut,
         token::mint = mint_b,
         token::authority = user
     )]
-    pub user_token_b: Account<'info, TokenAccount>,
+    pub user_token_b: Box<Account<'info, TokenAccount>>,
 
     // we suppose that the user has already created the 3 token accounts so that we used `mut` constraint
     #[account(
@@ -94,15 +94,15 @@ pub struct AddLiquidity<'info> {
         token::mint = lp_mint,
         token::authority = user,
     )]
-    pub user_lp_account: Account<'info, TokenAccount>,
+    pub user_lp_account: Box<Account<'info, TokenAccount>>,
 
     pub token_program: Program<'info, Token>,
 
     #[account(address = pool.mint_a)]
-    pub mint_a: Account<'info, Mint>,
+    pub mint_a: Box<Account<'info, Mint>>,
 
     #[account(address = pool.mint_b)]
-    pub mint_b: Account<'info, Mint>,
+    pub mint_b: Box<Account<'info, Mint>>,
 }
 
 pub fn handler(
@@ -161,21 +161,6 @@ pub fn handler(
         ctx.accounts.mint_a.decimals,
     )?;
 
-    let transfer_a_accounts = TransferChecked {
-        from: ctx.accounts.user_token_a.to_account_info(),
-        to: ctx.accounts.vault_a.to_account_info(),
-        mint: ctx.accounts.mint_a.to_account_info(),
-        authority: ctx.accounts.user.to_account_info(),
-    };
-
-    let transfer_a_context = CpiContext::new(ctx.accounts.token_program.key(), transfer_a_accounts);
-
-    token::transfer_checked(
-        transfer_a_context,
-        liquidity.amount_a,
-        ctx.accounts.mint_a.decimals,
-    )?;
-
     let transfer_b_accounts = TransferChecked {
         from: ctx.accounts.user_token_b.to_account_info(),
         mint: ctx.accounts.mint_b.to_account_info(),
@@ -209,7 +194,7 @@ pub fn handler(
         signer_seeds,
     );
 
-    token::mint_to(mint_context, liquidity.lp_amount);
+    token::mint_to(mint_context, liquidity.lp_amount)?;
 
     Ok(())
 }
