@@ -22,4 +22,7 @@ pub enum AmmError {
 
     #[msg("Slippage tolerance exceeded")]
     SlippageExceeded,
+
+    #[msg("Invalid swap fee")]
+    InvalidFee,
 }
