@@ -36,4 +36,13 @@ pub mod constant_product_amm {
     ) -> Result<()> {
         instructions::remove_liquidity::handler(ctx, lp_amount, min_amount_a, min_amount_b)
     }
+
+    pub fn swap(
+        ctx: Context<Swap>,
+        amount_in: u64,
+        min_amount_out: u64,
+        a_to_b: bool,
+    ) -> Result<()> {
+        instructions::swap::handler(ctx, amount_in, min_amount_out, a_to_b)
+    }
 }

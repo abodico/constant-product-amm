@@ -25,4 +25,7 @@ pub enum AmmError {
 
     #[msg("Invalid swap fee")]
     InvalidFee,
+
+    #[msg("Constant product invariant violated")]
+    InvariantViolation,
 }
