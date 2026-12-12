@@ -1008,4 +1008,250 @@ describe("Constant Product AMM", () => {
         expect(bobLp.amount).to.equal(0n)
         expect(lpMint.supply).to.equal(0n)
     })
+
+    it("should remove partial liquidity", async () => {
+        const pool = await initializeTestPool()
+
+        const userTokenA = await createFundedTokenAccount(pool.mintA, 1000n)
+
+        const userTokenB = await createFundedTokenAccount(pool.mintB, 2000n)
+
+        const userLpAccount = await getOrCreateAssociatedTokenAccount(
+            connection,
+            payer,
+            pool.lpMint,
+            creator,
+        )
+
+        await program.methods
+            .addLiquidity(
+                new anchor.BN(100),
+                new anchor.BN(400),
+                new anchor.BN(200),
+            )
+            .accountsStrict({
+                user: creator,
+                pool: pool.pool,
+                poolAuthority: pool.poolAuthority,
+                mintA: pool.mintA,
+                mintB: pool.mintB,
+                vaultA: pool.vaultA,
+                vaultB: pool.vaultB,
+                lpMint: pool.lpMint,
+                userTokenA,
+                userTokenB,
+                userLpAccount: userLpAccount.address,
+                tokenProgram: TOKEN_PROGRAM_ID,
+            })
+            .rpc()
+
+        await program.methods
+            .removeLiquidity(
+                new anchor.BN(50),
+                new anchor.BN(25),
+                new anchor.BN(100),
+            )
+            .accountsStrict({
+                user: creator,
+                pool: pool.pool,
+                poolAuthority: pool.poolAuthority,
+                mintA: pool.mintA,
+                mintB: pool.mintB,
+                vaultA: pool.vaultA,
+                vaultB: pool.vaultB,
+                lpMint: pool.lpMint,
+                userTokenA,
+                userTokenB,
+                userLpAccount: userLpAccount.address,
+                tokenProgram: TOKEN_PROGRAM_ID,
+            })
+            .rpc()
+
+        const vaultA = await getAccount(connection, pool.vaultA)
+        const vaultB = await getAccount(connection, pool.vaultB)
+
+        const tokenA = await getAccount(connection, userTokenA)
+        const tokenB = await getAccount(connection, userTokenB)
+
+        const lpAccount = await getAccount(connection, userLpAccount.address)
+
+        const lpMint = await getMint(connection, pool.lpMint)
+
+        expect(vaultA.amount).to.equal(75n)
+        expect(vaultB.amount).to.equal(300n)
+
+        expect(tokenA.amount).to.equal(925n)
+        expect(tokenB.amount).to.equal(1700n)
+
+        expect(lpAccount.amount).to.equal(150n)
+        expect(lpMint.supply).to.equal(150n)
+
+        expect(vaultB.amount).to.equal(vaultA.amount * 4n)
+    })
+
+    it("should remove full liquidity", async () => {
+        const pool = await initializeTestPool()
+
+        const userTokenA = await createFundedTokenAccount(pool.mintA, 1000n)
+
+        const userTokenB = await createFundedTokenAccount(pool.mintB, 2000n)
+
+        const userLpAccount = await getOrCreateAssociatedTokenAccount(
+            connection,
+            payer,
+            pool.lpMint,
+            creator,
+        )
+
+        await program.methods
+            .addLiquidity(
+                new anchor.BN(100),
+                new anchor.BN(400),
+                new anchor.BN(200),
+            )
+            .accountsStrict({
+                user: creator,
+                pool: pool.pool,
+                poolAuthority: pool.poolAuthority,
+                mintA: pool.mintA,
+                mintB: pool.mintB,
+                vaultA: pool.vaultA,
+                vaultB: pool.vaultB,
+                lpMint: pool.lpMint,
+                userTokenA,
+                userTokenB,
+                userLpAccount: userLpAccount.address,
+                tokenProgram: TOKEN_PROGRAM_ID,
+            })
+            .rpc()
+
+        await program.methods
+            .removeLiquidity(
+                new anchor.BN(200),
+                new anchor.BN(100),
+                new anchor.BN(400),
+            )
+            .accountsStrict({
+                user: creator,
+                pool: pool.pool,
+                poolAuthority: pool.poolAuthority,
+                mintA: pool.mintA,
+                mintB: pool.mintB,
+                vaultA: pool.vaultA,
+                vaultB: pool.vaultB,
+                lpMint: pool.lpMint,
+                userTokenA,
+                userTokenB,
+                userLpAccount: userLpAccount.address,
+                tokenProgram: TOKEN_PROGRAM_ID,
+            })
+            .rpc()
+
+        const vaultA = await getAccount(connection, pool.vaultA)
+        const vaultB = await getAccount(connection, pool.vaultB)
+
+        const tokenA = await getAccount(connection, userTokenA)
+        const tokenB = await getAccount(connection, userTokenB)
+
+        const lpAccount = await getAccount(connection, userLpAccount.address)
+
+        const lpMint = await getMint(connection, pool.lpMint)
+
+        expect(vaultA.amount).to.equal(0n)
+        expect(vaultB.amount).to.equal(0n)
+
+        expect(tokenA.amount).to.equal(1000n)
+        expect(tokenB.amount).to.equal(2000n)
+
+        expect(lpAccount.amount).to.equal(0n)
+        expect(lpMint.supply).to.equal(0n)
+    })
+
+    it("should reject withdrawal below minimum amounts", async () => {
+        const pool = await initializeTestPool()
+
+        const userTokenA = await createFundedTokenAccount(pool.mintA, 1000n)
+
+        const userTokenB = await createFundedTokenAccount(pool.mintB, 2000n)
+
+        const userLpAccount = await getOrCreateAssociatedTokenAccount(
+            connection,
+            payer,
+            pool.lpMint,
+            creator,
+        )
+
+        await program.methods
+            .addLiquidity(
+                new anchor.BN(100),
+                new anchor.BN(400),
+                new anchor.BN(200),
+            )
+            .accountsStrict({
+                user: creator,
+                pool: pool.pool,
+                poolAuthority: pool.poolAuthority,
+                mintA: pool.mintA,
+                mintB: pool.mintB,
+                vaultA: pool.vaultA,
+                vaultB: pool.vaultB,
+                lpMint: pool.lpMint,
+                userTokenA,
+                userTokenB,
+                userLpAccount: userLpAccount.address,
+                tokenProgram: TOKEN_PROGRAM_ID,
+            })
+            .rpc()
+
+        try {
+            await program.methods
+                .removeLiquidity(
+                    new anchor.BN(50),
+                    new anchor.BN(26),
+                    new anchor.BN(100),
+                )
+                .accountsStrict({
+                    user: creator,
+                    pool: pool.pool,
+                    poolAuthority: pool.poolAuthority,
+                    mintA: pool.mintA,
+                    mintB: pool.mintB,
+                    vaultA: pool.vaultA,
+                    vaultB: pool.vaultB,
+                    lpMint: pool.lpMint,
+                    userTokenA,
+                    userTokenB,
+                    userLpAccount: userLpAccount.address,
+                    tokenProgram: TOKEN_PROGRAM_ID,
+                })
+                .rpc()
+
+            expect.fail("Expected SlippageExceeded")
+        } catch (error) {
+            expect(error).to.be.instanceOf(AnchorError)
+
+            expect((error as AnchorError).error.errorCode.code).to.equal(
+                "SlippageExceeded",
+            )
+        }
+
+        const vaultA = await getAccount(connection, pool.vaultA)
+        const vaultB = await getAccount(connection, pool.vaultB)
+
+        const tokenA = await getAccount(connection, userTokenA)
+        const tokenB = await getAccount(connection, userTokenB)
+
+        const lpAccount = await getAccount(connection, userLpAccount.address)
+
+        const lpMint = await getMint(connection, pool.lpMint)
+
+        expect(vaultA.amount).to.equal(100n)
+        expect(vaultB.amount).to.equal(400n)
+
+        expect(tokenA.amount).to.equal(900n)
+        expect(tokenB.amount).to.equal(1600n)
+
+        expect(lpAccount.amount).to.equal(200n)
+        expect(lpMint.supply).to.equal(200n)
+    })
 })

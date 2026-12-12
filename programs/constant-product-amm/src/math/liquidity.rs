@@ -9,6 +9,11 @@ pub struct LiquidityAmounts {
     pub lp_amount: u64,
 }
 
+pub struct WithdrawalAmounts {
+    pub amount_a: u64,
+    pub amount_b: u64,
+}
+
 pub fn calculate_initial_liquidity(amount_a: u64, amount_b: u64) -> Result<u64> {
     require!(amount_a > 0 && amount_b > 0, AmmError::InvalidAmount);
 
@@ -19,36 +24,6 @@ pub fn calculate_initial_liquidity(amount_a: u64, amount_b: u64) -> Result<u64> 
     let lp_amount = integer_sqrt(product);
 
     u64::try_from(lp_amount).map_err(|_| error!(AmmError::MathOverflow))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_initial_liquidity() {
-        assert_eq!(calculate_initial_liquidity(100, 400).unwrap(), 200);
-    }
-
-    #[test]
-    fn test_initial_liquidity_rounding() {
-        assert_eq!(calculate_initial_liquidity(10, 20).unwrap(), 14);
-    }
-
-    #[test]
-    fn test_initial_liquidity_zero_amount() {
-        assert!(calculate_initial_liquidity(0, 100).is_err());
-        assert!(calculate_initial_liquidity(100, 0).is_err());
-        assert!(calculate_initial_liquidity(0, 0).is_err());
-    }
-
-    #[test]
-    fn test_initial_liquidity_max_amounts() {
-        assert_eq!(
-            calculate_initial_liquidity(u64::MAX, u64::MAX).unwrap(),
-            u64::MAX
-        );
-    }
 }
 
 pub fn calculate_subsequent_liquidity(
@@ -101,6 +76,70 @@ pub fn calculate_subsequent_liquidity(
 
         lp_amount,
     })
+}
+
+pub fn calculate_remove_liquidity(
+    lp_amount: u64,
+    reserve_a: u64,
+    reserve_b: u64,
+    lp_supply: u64,
+) -> Result<WithdrawalAmounts> {
+    require!(lp_amount > 0, AmmError::InvalidAmount);
+
+    require!(
+        reserve_a > 0 && reserve_b > 0 && lp_supply > 0,
+        AmmError::InvalidPoolState
+    );
+
+    require!(lp_amount <= lp_supply, AmmError::InvalidAmount);
+
+    let amount_a = (lp_amount as u128)
+        .checked_mul(reserve_a as u128)
+        .ok_or(AmmError::MathOverflow)?
+        / lp_supply as u128;
+
+    let amount_b = (lp_amount as u128)
+        .checked_mul(reserve_b as u128)
+        .ok_or(AmmError::MathOverflow)?
+        / lp_supply as u128;
+
+    require!(amount_a > 0 && amount_b > 0, AmmError::InvalidAmount);
+
+    Ok(WithdrawalAmounts {
+        amount_a: u64::try_from(amount_a).map_err(|_| error!(AmmError::MathOverflow))?,
+
+        amount_b: u64::try_from(amount_b).map_err(|_| error!(AmmError::MathOverflow))?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_initial_liquidity() {
+        assert_eq!(calculate_initial_liquidity(100, 400).unwrap(), 200);
+    }
+
+    #[test]
+    fn test_initial_liquidity_rounding() {
+        assert_eq!(calculate_initial_liquidity(10, 20).unwrap(), 14);
+    }
+
+    #[test]
+    fn test_initial_liquidity_zero_amount() {
+        assert!(calculate_initial_liquidity(0, 100).is_err());
+        assert!(calculate_initial_liquidity(100, 0).is_err());
+        assert!(calculate_initial_liquidity(0, 0).is_err());
+    }
+
+    #[test]
+    fn test_initial_liquidity_max_amounts() {
+        assert_eq!(
+            calculate_initial_liquidity(u64::MAX, u64::MAX).unwrap(),
+            u64::MAX
+        );
+    }
 }
 
 #[test]
@@ -160,4 +199,58 @@ fn test_subsequent_liquidity_max_amounts() {
 #[test]
 fn test_subsequent_liquidity_overflow() {
     assert!(calculate_subsequent_liquidity(u64::MAX, u64::MAX, 1, 1, u64::MAX,).is_err());
+}
+
+#[test]
+fn test_remove_liquidity() {
+    let result = calculate_remove_liquidity(200, 1000, 4000, 2000).unwrap();
+
+    assert_eq!(result.amount_a, 100);
+    assert_eq!(result.amount_b, 400);
+}
+
+#[test]
+fn test_remove_liquidity_full() {
+    let result = calculate_remove_liquidity(2000, 1000, 4000, 2000).unwrap();
+
+    assert_eq!(result.amount_a, 1000);
+    assert_eq!(result.amount_b, 4000);
+}
+
+#[test]
+fn test_remove_liquidity_rounding() {
+    let result = calculate_remove_liquidity(1, 10, 20, 3).unwrap();
+
+    assert_eq!(result.amount_a, 3);
+    assert_eq!(result.amount_b, 6);
+}
+
+#[test]
+fn test_remove_liquidity_zero_amount() {
+    assert!(calculate_remove_liquidity(0, 1000, 4000, 2000).is_err());
+}
+
+#[test]
+fn test_remove_liquidity_invalid_pool() {
+    assert!(calculate_remove_liquidity(100, 0, 4000, 2000).is_err());
+    assert!(calculate_remove_liquidity(100, 1000, 0, 2000).is_err());
+    assert!(calculate_remove_liquidity(100, 1000, 4000, 0).is_err());
+}
+
+#[test]
+fn test_remove_liquidity_exceeds_supply() {
+    assert!(calculate_remove_liquidity(2001, 1000, 4000, 2000).is_err());
+}
+
+#[test]
+fn test_remove_liquidity_zero_output() {
+    assert!(calculate_remove_liquidity(1, 10, 1000, 100).is_err());
+}
+
+#[test]
+fn test_remove_liquidity_max_amounts() {
+    let result = calculate_remove_liquidity(u64::MAX, u64::MAX, u64::MAX, u64::MAX).unwrap();
+
+    assert_eq!(result.amount_a, u64::MAX);
+    assert_eq!(result.amount_b, u64::MAX);
 }

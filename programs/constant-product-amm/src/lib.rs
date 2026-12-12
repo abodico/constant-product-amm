@@ -27,4 +27,13 @@ pub mod constant_product_amm {
     ) -> Result<()> {
         instructions::add_liquidity::handler(ctx, amount_a_max, amount_b_max, min_lp_amount)
     }
+
+    pub fn remove_liquidity(
+        ctx: Context<RemoveLiquidity>,
+        lp_amount: u64,
+        min_amount_a: u64,
+        min_amount_b: u64,
+    ) -> Result<()> {
+        instructions::remove_liquidity::handler(ctx, lp_amount, min_amount_a, min_amount_b)
+    }
 }
