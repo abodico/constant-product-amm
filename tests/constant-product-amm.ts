@@ -1575,4 +1575,765 @@ describe("Constant Product AMM", () => {
 
         expect(vaultB.amount).to.equal(vaultA.amount * 4n)
     })
+
+    it("should swap token A for token B", async () => {
+        const pool = await initializeTestPool()
+
+        const userTokenA = await createFundedTokenAccount(pool.mintA, 20000n)
+
+        const userTokenB = await createFundedTokenAccount(pool.mintB, 30000n)
+
+        const userLpAccount = await getOrCreateAssociatedTokenAccount(
+            connection,
+            payer,
+            pool.lpMint,
+            creator,
+        )
+
+        await program.methods
+            .addLiquidity(
+                new anchor.BN(10000),
+                new anchor.BN(20000),
+                new anchor.BN(14142),
+            )
+            .accountsStrict({
+                user: creator,
+                pool: pool.pool,
+                poolAuthority: pool.poolAuthority,
+                mintA: pool.mintA,
+                mintB: pool.mintB,
+                vaultA: pool.vaultA,
+                vaultB: pool.vaultB,
+                lpMint: pool.lpMint,
+                userTokenA,
+                userTokenB,
+                userLpAccount: userLpAccount.address,
+                tokenProgram: TOKEN_PROGRAM_ID,
+            })
+            .rpc()
+
+        await program.methods
+            .swap(new anchor.BN(1000), new anchor.BN(1813), true)
+            .accountsStrict({
+                user: creator,
+                pool: pool.pool,
+                poolAuthority: pool.poolAuthority,
+                mintA: pool.mintA,
+                mintB: pool.mintB,
+                vaultA: pool.vaultA,
+                vaultB: pool.vaultB,
+                lpMint: pool.lpMint,
+                userTokenA,
+                userTokenB,
+                tokenProgram: TOKEN_PROGRAM_ID,
+            })
+            .rpc()
+
+        const vaultA = await getAccount(connection, pool.vaultA)
+        const vaultB = await getAccount(connection, pool.vaultB)
+
+        const tokenA = await getAccount(connection, userTokenA)
+        const tokenB = await getAccount(connection, userTokenB)
+
+        const lpAccount = await getAccount(connection, userLpAccount.address)
+
+        const lpMint = await getMint(connection, pool.lpMint)
+
+        expect(vaultA.amount).to.equal(11000n)
+        expect(vaultB.amount).to.equal(18187n)
+
+        expect(tokenA.amount).to.equal(9000n)
+        expect(tokenB.amount).to.equal(11813n)
+
+        expect(lpAccount.amount).to.equal(14142n)
+        expect(lpMint.supply).to.equal(14142n)
+
+        const kBefore = 10000n * 20000n
+        const kAfter = vaultA.amount * vaultB.amount
+
+        expect(kAfter >= kBefore).to.equal(true)
+    })
+
+    it("should swap token B for token A", async () => {
+        const pool = await initializeTestPool()
+
+        const userTokenA = await createFundedTokenAccount(pool.mintA, 20000n)
+
+        const userTokenB = await createFundedTokenAccount(pool.mintB, 30000n)
+
+        const userLpAccount = await getOrCreateAssociatedTokenAccount(
+            connection,
+            payer,
+            pool.lpMint,
+            creator,
+        )
+
+        await program.methods
+            .addLiquidity(
+                new anchor.BN(10000),
+                new anchor.BN(20000),
+                new anchor.BN(14142),
+            )
+            .accountsStrict({
+                user: creator,
+                pool: pool.pool,
+                poolAuthority: pool.poolAuthority,
+                mintA: pool.mintA,
+                mintB: pool.mintB,
+                vaultA: pool.vaultA,
+                vaultB: pool.vaultB,
+                lpMint: pool.lpMint,
+                userTokenA,
+                userTokenB,
+                userLpAccount: userLpAccount.address,
+                tokenProgram: TOKEN_PROGRAM_ID,
+            })
+            .rpc()
+
+        await program.methods
+            .swap(new anchor.BN(1000), new anchor.BN(474), false)
+            .accountsStrict({
+                user: creator,
+                pool: pool.pool,
+                poolAuthority: pool.poolAuthority,
+                mintA: pool.mintA,
+                mintB: pool.mintB,
+                vaultA: pool.vaultA,
+                vaultB: pool.vaultB,
+                lpMint: pool.lpMint,
+                userTokenA,
+                userTokenB,
+                tokenProgram: TOKEN_PROGRAM_ID,
+            })
+            .rpc()
+
+        const vaultA = await getAccount(connection, pool.vaultA)
+        const vaultB = await getAccount(connection, pool.vaultB)
+
+        const tokenA = await getAccount(connection, userTokenA)
+        const tokenB = await getAccount(connection, userTokenB)
+
+        const lpAccount = await getAccount(connection, userLpAccount.address)
+
+        const lpMint = await getMint(connection, pool.lpMint)
+
+        expect(vaultA.amount).to.equal(9526n)
+        expect(vaultB.amount).to.equal(21000n)
+
+        expect(tokenA.amount).to.equal(10474n)
+        expect(tokenB.amount).to.equal(9000n)
+
+        expect(lpAccount.amount).to.equal(14142n)
+        expect(lpMint.supply).to.equal(14142n)
+
+        const kBefore = 10000n * 20000n
+        const kAfter = vaultA.amount * vaultB.amount
+
+        expect(kAfter >= kBefore).to.equal(true)
+    })
+
+    it("should reject swap with insufficient input balance", async () => {
+        const pool = await initializeTestPool()
+
+        const userTokenA = await createFundedTokenAccount(pool.mintA, 20000n)
+
+        const userTokenB = await createFundedTokenAccount(pool.mintB, 30000n)
+
+        const userLpAccount = await getOrCreateAssociatedTokenAccount(
+            connection,
+            payer,
+            pool.lpMint,
+            creator,
+        )
+
+        await program.methods
+            .addLiquidity(
+                new anchor.BN(10000),
+                new anchor.BN(20000),
+                new anchor.BN(14142),
+            )
+            .accountsStrict({
+                user: creator,
+                pool: pool.pool,
+                poolAuthority: pool.poolAuthority,
+                mintA: pool.mintA,
+                mintB: pool.mintB,
+                vaultA: pool.vaultA,
+                vaultB: pool.vaultB,
+                lpMint: pool.lpMint,
+                userTokenA,
+                userTokenB,
+                userLpAccount: userLpAccount.address,
+                tokenProgram: TOKEN_PROGRAM_ID,
+            })
+            .rpc()
+
+        try {
+            await program.methods
+                .swap(new anchor.BN(1000), new anchor.BN(1814), true)
+                .accountsStrict({
+                    user: creator,
+                    pool: pool.pool,
+                    poolAuthority: pool.poolAuthority,
+                    mintA: pool.mintA,
+                    mintB: pool.mintB,
+                    vaultA: pool.vaultA,
+                    vaultB: pool.vaultB,
+                    lpMint: pool.lpMint,
+                    userTokenA,
+                    userTokenB,
+                    tokenProgram: TOKEN_PROGRAM_ID,
+                })
+                .rpc()
+
+            expect.fail("Expected SlippageExceeded")
+        } catch (error) {
+            expect(error).to.be.instanceOf(AnchorError)
+
+            expect((error as AnchorError).error.errorCode.code).to.equal(
+                "SlippageExceeded",
+            )
+        }
+
+        const vaultA = await getAccount(connection, pool.vaultA)
+        const vaultB = await getAccount(connection, pool.vaultB)
+
+        const tokenA = await getAccount(connection, userTokenA)
+        const tokenB = await getAccount(connection, userTokenB)
+
+        const lpAccount = await getAccount(connection, userLpAccount.address)
+
+        const lpMint = await getMint(connection, pool.lpMint)
+
+        expect(vaultA.amount).to.equal(10000n)
+        expect(vaultB.amount).to.equal(20000n)
+
+        expect(tokenA.amount).to.equal(10000n)
+        expect(tokenB.amount).to.equal(10000n)
+
+        expect(lpAccount.amount).to.equal(14142n)
+        expect(lpMint.supply).to.equal(14142n)
+
+        expect(vaultA.amount * vaultB.amount).to.equal(200000000n)
+    })
+
+    it("should reject swap below minimum output amount", async () => {
+        const pool = await initializeTestPool()
+
+        const userTokenA = await createFundedTokenAccount(pool.mintA, 20000n)
+
+        const userTokenB = await createFundedTokenAccount(pool.mintB, 30000n)
+
+        const userLpAccount = await getOrCreateAssociatedTokenAccount(
+            connection,
+            payer,
+            pool.lpMint,
+            creator,
+        )
+
+        await program.methods
+            .addLiquidity(
+                new anchor.BN(10000),
+                new anchor.BN(20000),
+                new anchor.BN(14142),
+            )
+            .accountsStrict({
+                user: creator,
+                pool: pool.pool,
+                poolAuthority: pool.poolAuthority,
+                mintA: pool.mintA,
+                mintB: pool.mintB,
+                vaultA: pool.vaultA,
+                vaultB: pool.vaultB,
+                lpMint: pool.lpMint,
+                userTokenA,
+                userTokenB,
+                userLpAccount: userLpAccount.address,
+                tokenProgram: TOKEN_PROGRAM_ID,
+            })
+            .rpc()
+
+        try {
+            await program.methods
+                .swap(new anchor.BN(1000), new anchor.BN(1814), true)
+                .accountsStrict({
+                    user: creator,
+                    pool: pool.pool,
+                    poolAuthority: pool.poolAuthority,
+                    mintA: pool.mintA,
+                    mintB: pool.mintB,
+                    vaultA: pool.vaultA,
+                    vaultB: pool.vaultB,
+                    lpMint: pool.lpMint,
+                    userTokenA,
+                    userTokenB,
+                    tokenProgram: TOKEN_PROGRAM_ID,
+                })
+                .rpc()
+
+            expect.fail("Expected SlippageExceeded")
+        } catch (error) {
+            expect(error).to.be.instanceOf(AnchorError)
+
+            expect((error as AnchorError).error.errorCode.code).to.equal(
+                "SlippageExceeded",
+            )
+        }
+
+        const vaultA = await getAccount(connection, pool.vaultA)
+        const vaultB = await getAccount(connection, pool.vaultB)
+
+        const tokenA = await getAccount(connection, userTokenA)
+        const tokenB = await getAccount(connection, userTokenB)
+
+        const lpAccount = await getAccount(connection, userLpAccount.address)
+
+        const lpMint = await getMint(connection, pool.lpMint)
+
+        expect(vaultA.amount).to.equal(10000n)
+        expect(vaultB.amount).to.equal(20000n)
+
+        expect(tokenA.amount).to.equal(10000n)
+        expect(tokenB.amount).to.equal(10000n)
+
+        expect(lpAccount.amount).to.equal(14142n)
+        expect(lpMint.supply).to.equal(14142n)
+
+        expect(vaultA.amount * vaultB.amount).to.equal(200000000n)
+    })
+
+    it("should reject swap with zero input amount", async () => {
+        const pool = await initializeTestPool()
+
+        const userTokenA = await createFundedTokenAccount(pool.mintA, 20000n)
+
+        const userTokenB = await createFundedTokenAccount(pool.mintB, 30000n)
+
+        const userLpAccount = await getOrCreateAssociatedTokenAccount(
+            connection,
+            payer,
+            pool.lpMint,
+            creator,
+        )
+
+        await program.methods
+            .addLiquidity(
+                new anchor.BN(10000),
+                new anchor.BN(20000),
+                new anchor.BN(14142),
+            )
+            .accountsStrict({
+                user: creator,
+                pool: pool.pool,
+                poolAuthority: pool.poolAuthority,
+                mintA: pool.mintA,
+                mintB: pool.mintB,
+                vaultA: pool.vaultA,
+                vaultB: pool.vaultB,
+                lpMint: pool.lpMint,
+                userTokenA,
+                userTokenB,
+                userLpAccount: userLpAccount.address,
+                tokenProgram: TOKEN_PROGRAM_ID,
+            })
+            .rpc()
+
+        try {
+            await program.methods
+                .swap(new anchor.BN(0), new anchor.BN(0), true)
+                .accountsStrict({
+                    user: creator,
+                    pool: pool.pool,
+                    poolAuthority: pool.poolAuthority,
+                    mintA: pool.mintA,
+                    mintB: pool.mintB,
+                    vaultA: pool.vaultA,
+                    vaultB: pool.vaultB,
+                    lpMint: pool.lpMint,
+                    userTokenA,
+                    userTokenB,
+                    tokenProgram: TOKEN_PROGRAM_ID,
+                })
+                .rpc()
+
+            expect.fail("Expected InvalidAmount")
+        } catch (error) {
+            expect(error).to.be.instanceOf(AnchorError)
+
+            expect((error as AnchorError).error.errorCode.code).to.equal(
+                "InvalidAmount",
+            )
+        }
+
+        const vaultA = await getAccount(connection, pool.vaultA)
+        const vaultB = await getAccount(connection, pool.vaultB)
+
+        const tokenA = await getAccount(connection, userTokenA)
+        const tokenB = await getAccount(connection, userTokenB)
+
+        const lpAccount = await getAccount(connection, userLpAccount.address)
+
+        const lpMint = await getMint(connection, pool.lpMint)
+
+        expect(vaultA.amount).to.equal(10000n)
+        expect(vaultB.amount).to.equal(20000n)
+
+        expect(tokenA.amount).to.equal(10000n)
+        expect(tokenB.amount).to.equal(10000n)
+
+        expect(lpAccount.amount).to.equal(14142n)
+        expect(lpMint.supply).to.equal(14142n)
+
+        expect(vaultA.amount * vaultB.amount).to.equal(200000000n)
+    })
+
+    it("should reject swap on an empty pool", async () => {
+        const pool = await initializeTestPool()
+
+        const userTokenA = await createFundedTokenAccount(pool.mintA, 20000n)
+
+        const userTokenB = await createFundedTokenAccount(pool.mintB, 30000n)
+
+        const userLpAccount = await getOrCreateAssociatedTokenAccount(
+            connection,
+            payer,
+            pool.lpMint,
+            creator,
+        )
+
+        try {
+            await program.methods
+                .swap(new anchor.BN(1000), new anchor.BN(0), true)
+                .accountsStrict({
+                    user: creator,
+                    pool: pool.pool,
+                    poolAuthority: pool.poolAuthority,
+                    mintA: pool.mintA,
+                    mintB: pool.mintB,
+                    vaultA: pool.vaultA,
+                    vaultB: pool.vaultB,
+                    lpMint: pool.lpMint,
+                    userTokenA,
+                    userTokenB,
+                    tokenProgram: TOKEN_PROGRAM_ID,
+                })
+                .rpc()
+
+            expect.fail("Expected InvalidPoolState")
+        } catch (error) {
+            expect(error).to.be.instanceOf(AnchorError)
+
+            expect((error as AnchorError).error.errorCode.code).to.equal(
+                "InvalidPoolState",
+            )
+        }
+
+        const vaultA = await getAccount(connection, pool.vaultA)
+        const vaultB = await getAccount(connection, pool.vaultB)
+
+        const tokenA = await getAccount(connection, userTokenA)
+        const tokenB = await getAccount(connection, userTokenB)
+
+        const lpAccount = await getAccount(connection, userLpAccount.address)
+
+        const lpMint = await getMint(connection, pool.lpMint)
+
+        expect(vaultA.amount).to.equal(0n)
+        expect(vaultB.amount).to.equal(0n)
+
+        expect(tokenA.amount).to.equal(20000n)
+        expect(tokenB.amount).to.equal(30000n)
+
+        expect(lpAccount.amount).to.equal(0n)
+        expect(lpMint.supply).to.equal(0n)
+    })
+
+    it("should reject swap with an invalid vault account", async () => {
+        const pool = await initializeTestPool()
+
+        const userTokenA = await createFundedTokenAccount(pool.mintA, 20000n)
+
+        const userTokenB = await createFundedTokenAccount(pool.mintB, 30000n)
+
+        const userLpAccount = await getOrCreateAssociatedTokenAccount(
+            connection,
+            payer,
+            pool.lpMint,
+            creator,
+        )
+
+        await program.methods
+            .addLiquidity(
+                new anchor.BN(10000),
+                new anchor.BN(20000),
+                new anchor.BN(14142),
+            )
+            .accountsStrict({
+                user: creator,
+                pool: pool.pool,
+                poolAuthority: pool.poolAuthority,
+                mintA: pool.mintA,
+                mintB: pool.mintB,
+                vaultA: pool.vaultA,
+                vaultB: pool.vaultB,
+                lpMint: pool.lpMint,
+                userTokenA,
+                userTokenB,
+                userLpAccount: userLpAccount.address,
+                tokenProgram: TOKEN_PROGRAM_ID,
+            })
+            .rpc()
+
+        const fakeVaultA = await createAccount(
+            connection,
+            payer,
+            pool.mintA,
+            pool.poolAuthority,
+            Keypair.generate(),
+        )
+
+        try {
+            await program.methods
+                .swap(new anchor.BN(1000), new anchor.BN(0), true)
+                .accountsStrict({
+                    user: creator,
+                    pool: pool.pool,
+                    poolAuthority: pool.poolAuthority,
+                    mintA: pool.mintA,
+                    mintB: pool.mintB,
+                    vaultA: fakeVaultA,
+                    vaultB: pool.vaultB,
+                    lpMint: pool.lpMint,
+                    userTokenA,
+                    userTokenB,
+                    tokenProgram: TOKEN_PROGRAM_ID,
+                })
+                .rpc()
+
+            expect.fail("Expected ConstraintSeeds")
+        } catch (error) {
+            expect(error).to.be.instanceOf(AnchorError)
+
+            const anchorError = error as AnchorError
+
+            expect(anchorError.error.errorCode.code).to.equal("ConstraintSeeds")
+
+            expect(anchorError.error.origin).to.equal("vault_a")
+        }
+
+        const vaultA = await getAccount(connection, pool.vaultA)
+        const vaultB = await getAccount(connection, pool.vaultB)
+
+        const tokenA = await getAccount(connection, userTokenA)
+        const tokenB = await getAccount(connection, userTokenB)
+
+        const lpAccount = await getAccount(connection, userLpAccount.address)
+
+        const lpMint = await getMint(connection, pool.lpMint)
+
+        const fakeVault = await getAccount(connection, fakeVaultA)
+
+        expect(fakeVault.amount).to.equal(0n)
+
+        expect(vaultA.amount).to.equal(10000n)
+        expect(vaultB.amount).to.equal(20000n)
+
+        expect(tokenA.amount).to.equal(10000n)
+        expect(tokenB.amount).to.equal(10000n)
+
+        expect(lpAccount.amount).to.equal(14142n)
+        expect(lpMint.supply).to.equal(14142n)
+
+        expect(vaultA.amount * vaultB.amount).to.equal(200000000n)
+    })
+
+    it("should reject swap using another user's token account", async () => {
+        const pool = await initializeTestPool()
+
+        const userTokenA = await createFundedTokenAccount(pool.mintA, 20000n)
+
+        const userTokenB = await createFundedTokenAccount(pool.mintB, 30000n)
+
+        const userLpAccount = await getOrCreateAssociatedTokenAccount(
+            connection,
+            payer,
+            pool.lpMint,
+            creator,
+        )
+
+        await program.methods
+            .addLiquidity(
+                new anchor.BN(10000),
+                new anchor.BN(20000),
+                new anchor.BN(14142),
+            )
+            .accountsStrict({
+                user: creator,
+                pool: pool.pool,
+                poolAuthority: pool.poolAuthority,
+                mintA: pool.mintA,
+                mintB: pool.mintB,
+                vaultA: pool.vaultA,
+                vaultB: pool.vaultB,
+                lpMint: pool.lpMint,
+                userTokenA,
+                userTokenB,
+                userLpAccount: userLpAccount.address,
+                tokenProgram: TOKEN_PROGRAM_ID,
+            })
+            .rpc()
+
+        const bob = Keypair.generate()
+
+        const bobTokenA = await getOrCreateAssociatedTokenAccount(
+            connection,
+            payer,
+            pool.mintA,
+            bob.publicKey,
+        )
+
+        await mintTo(
+            connection,
+            payer,
+            pool.mintA,
+            bobTokenA.address,
+            payer,
+            5000n,
+        )
+
+        try {
+            await program.methods
+                .swap(new anchor.BN(1000), new anchor.BN(0), true)
+                .accountsStrict({
+                    user: creator,
+                    pool: pool.pool,
+                    poolAuthority: pool.poolAuthority,
+                    mintA: pool.mintA,
+                    mintB: pool.mintB,
+                    vaultA: pool.vaultA,
+                    vaultB: pool.vaultB,
+                    lpMint: pool.lpMint,
+                    userTokenA: bobTokenA.address,
+                    userTokenB,
+                    tokenProgram: TOKEN_PROGRAM_ID,
+                })
+                .rpc()
+
+            expect.fail("Expected ConstraintTokenOwner")
+        } catch (error) {
+            expect(error).to.be.instanceOf(AnchorError)
+
+            const anchorError = error as AnchorError
+
+            expect(anchorError.error.errorCode.code).to.equal(
+                "ConstraintTokenOwner",
+            )
+
+            expect(anchorError.error.origin).to.equal("user_token_a")
+        }
+
+        const vaultA = await getAccount(connection, pool.vaultA)
+        const vaultB = await getAccount(connection, pool.vaultB)
+
+        const tokenA = await getAccount(connection, userTokenA)
+        const tokenB = await getAccount(connection, userTokenB)
+
+        const lpAccount = await getAccount(connection, userLpAccount.address)
+
+        const lpMint = await getMint(connection, pool.lpMint)
+
+        expect(vaultA.amount).to.equal(10000n)
+        expect(vaultB.amount).to.equal(20000n)
+
+        expect(tokenA.amount).to.equal(10000n)
+        expect(tokenB.amount).to.equal(10000n)
+
+        expect(lpAccount.amount).to.equal(14142n)
+        expect(lpMint.supply).to.equal(14142n)
+
+        expect(vaultA.amount * vaultB.amount).to.equal(200000000n)
+
+        const bobAccount = await getAccount(connection, bobTokenA.address)
+
+        expect(bobAccount.amount).to.equal(5000n)
+    })
+
+    it("should reject swap on a funded pool with zero LP supply", async () => {
+        const pool = await initializeTestPool()
+
+        const userTokenA = await createFundedTokenAccount(pool.mintA, 20000n)
+
+        const userTokenB = await createFundedTokenAccount(pool.mintB, 30000n)
+
+        const userLpAccount = await getOrCreateAssociatedTokenAccount(
+            connection,
+            payer,
+            pool.lpMint,
+            creator,
+        )
+
+        await transfer(
+            connection,
+            payer,
+            userTokenA,
+            pool.vaultA,
+            payer,
+            10000n,
+        )
+
+        await transfer(
+            connection,
+            payer,
+            userTokenB,
+            pool.vaultB,
+            payer,
+            20000n,
+        )
+
+        try {
+            await program.methods
+                .swap(new anchor.BN(1000), new anchor.BN(0), true)
+                .accountsStrict({
+                    user: creator,
+                    pool: pool.pool,
+                    poolAuthority: pool.poolAuthority,
+                    mintA: pool.mintA,
+                    mintB: pool.mintB,
+                    vaultA: pool.vaultA,
+                    vaultB: pool.vaultB,
+                    lpMint: pool.lpMint,
+                    userTokenA,
+                    userTokenB,
+                    tokenProgram: TOKEN_PROGRAM_ID,
+                })
+                .rpc()
+
+            expect.fail("Expected InvalidPoolState")
+        } catch (error) {
+            expect(error).to.be.instanceOf(AnchorError)
+
+            expect((error as AnchorError).error.errorCode.code).to.equal(
+                "InvalidPoolState",
+            )
+        }
+
+        const vaultA = await getAccount(connection, pool.vaultA)
+        const vaultB = await getAccount(connection, pool.vaultB)
+
+        const tokenA = await getAccount(connection, userTokenA)
+        const tokenB = await getAccount(connection, userTokenB)
+
+        const lpAccount = await getAccount(connection, userLpAccount.address)
+
+        const lpMint = await getMint(connection, pool.lpMint)
+
+        expect(vaultA.amount).to.equal(10000n)
+        expect(vaultB.amount).to.equal(20000n)
+
+        expect(tokenA.amount).to.equal(10000n)
+        expect(tokenB.amount).to.equal(10000n)
+
+        expect(lpAccount.amount).to.equal(0n)
+        expect(lpMint.supply).to.equal(0n)
+    })
 })
